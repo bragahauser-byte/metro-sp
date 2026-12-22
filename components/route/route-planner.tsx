@@ -1,8 +1,12 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LineBadge } from "@/components/ui/line-badge";
-import { IconButton, Icons } from "@/components/ui/button";
+import { FigmaIcons, IconButton, Icons, StatusIcon } from "@/components/ui/button";
+import { useOps } from "@/components/ops/use-ops";
+import { statusByLine } from "@/components/ops/status-view";
+import { isAlert } from "@/lib/ops/status";
+import { lineColorName } from "@/components/map/mobile-ui";
 import { Switch } from "@/components/ui/switch";
 import { usePrefs } from "@/components/ui/theme-toggle";
 import { lineById, stationBySlug } from "@/components/map/network";
@@ -139,7 +143,13 @@ export function RoutePlanner({
   gpsSpot,
   onFocusStep,
   onChosen,
+  onStart,
+  sheet = false,
 }: {
+  /** Celular (Figma 04.4 e 04.5): título "Rotas" + "A → B", cartões de opção e "Iniciar viagem". */
+  sheet?: boolean;
+  /** "Iniciar viagem" (04.5): a folha desce e o mapa vai ao primeiro passo. */
+  onStart?: (o: RouteOutcome) => void;
   initialFrom?: Spot | null;
   initialTo?: Spot | null;
   /** Centro do mapa (só sem GPS): dá preferência a lugares perto do que está na tela. */
@@ -176,6 +186,10 @@ export function RoutePlanner({
   const [selected, setSelected] = useState(0);
   const [stage, setStage] = useState<"opcoes" | "detalhe">("opcoes");
   const [voiceNote, setVoiceNote] = useState("");
+  // Folha do celular: origem e destino ficam recolhidos em "A → B" até a pessoa pedir para mudar.
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const ops = useOps();
+  const lineStatus = statusByLine(ops);
   const [voiceChoices, setVoiceChoices] = useState<{ field: Field; heard: string; options: Place[] } | null>(null);
   const inputs = { from: useRef<HTMLInputElement>(null), to: useRef<HTMLInputElement>(null) };
 
@@ -242,6 +256,8 @@ export function RoutePlanner({
 
   function choose(i: number) {
     const o = toOutcome(from, to, computed, routes[i] ?? null);
+    // Folha do celular: o passo a passo começa do topo ("29 min", "Chegada às…").
+    if (sheet) document.getElementById("folha-conteudo")?.scrollTo(0, 0);
     setSelected(i);
     setStage("detalhe");
     onResult?.(o);
@@ -268,6 +284,7 @@ export function RoutePlanner({
       inputs[other].current?.focus();
     } else {
       setEditing(null);
+      setFieldsOpen(false);
       inputs[field].current?.blur();
     }
   }
@@ -360,9 +377,39 @@ export function RoutePlanner({
               ? "Não encontramos caminho em operação entre as estações perto desses lugares."
               : null;
 
+  const showFields = !sheet || fieldsOpen || !from || !to || editing !== null;
+  const detailOpen = Boolean(route) && stage === "detalhe" && !listOpen;
+
   return (
     <div className="flex flex-col gap-3">
-      {/* Cabeçalho: voltar, título e microfone. */}
+      {sheet ? (
+        !detailOpen && (
+          /* 04.4: "Rotas" (24 semibold) e "Tatuapé → Pinheiros" (20); tocar no trajeto abre a edição. */
+          <div className="flex items-start gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <h2 className="text-xl font-semibold">Rotas</h2>
+              {from && to && (
+                <button
+                  type="button"
+                  onClick={() => setFieldsOpen((o) => !o)}
+                  aria-expanded={showFields}
+                  aria-label={`De ${spotName(from)} para ${spotName(to)}. Alterar origem ou destino`}
+                  className="min-h-control text-left text-lg"
+                >
+                  {spotName(from)} →{" "}
+                  <span className="whitespace-nowrap">
+                    {spotName(to)}
+                    <span aria-hidden className={`ml-0.5 inline-block align-middle text-fg-subtle transition-transform ${showFields ? "-rotate-90" : "rotate-90"}`}>
+                      {FigmaIcons.chevronRight("size-icon-sm")}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </div>
+            <VoiceRouteButton compact onIntent={onVoice} />
+          </div>
+        )
+      ) : (
       <div className="relative flex items-center gap-1">
         {onBack && (
           <IconButton variant="plain" onClick={onBack} label="Voltar" className="-ml-1.5">
@@ -372,6 +419,7 @@ export function RoutePlanner({
         <h2 className="flex-1 text-lg font-bold">{routes.length && !listOpen && stage === "detalhe" ? "Sua rota" : "Rotas"}</h2>
         <VoiceRouteButton compact onIntent={onVoice} />
       </div>
+      )}
       {voiceNote && (
         <p className="-mt-2 text-sm text-ink-muted" role="status">
           {voiceNote}
@@ -398,7 +446,8 @@ export function RoutePlanner({
       )}
 
       {/* Origem e destino agrupados, ligados por uma linha, com o botão de inverter ao lado. */}
-      <div className="flex items-center gap-1 border border-rule bg-surface pl-1" style={{ borderRadius: "var(--radius-card)" }}>
+      {showFields && (
+      <div className="flex items-center gap-1 border border-rule bg-surface pl-1" style={{ borderRadius: sheet ? 24 : "var(--radius-card)", borderColor: sheet ? "var(--hairline)" : undefined }}>
         <div className="relative flex min-w-0 flex-1 flex-col">
           <span aria-hidden className="absolute left-[11px] top-[30px] bottom-[30px] border-l-2 border-dotted border-ink-muted" />
           <PlaceField
@@ -453,6 +502,7 @@ export function RoutePlanner({
           {Icons.swap}
         </IconButton>
       </div>
+      )}
       {geo.status === "locating" && <p className="-mt-2 text-sm text-ink-muted">Procurando sua localização…</p>}
       {geo.status === "error" && !from && <p className="-mt-2 text-sm text-ink-muted">{GEO_MESSAGES[geo.reason]}</p>}
       {!from && !listOpen ? (
@@ -543,19 +593,74 @@ export function RoutePlanner({
                 from={from}
                 to={to}
                 onFocusStep={onFocusStep}
+                sheet={sheet}
+                onStart={onStart ? () => onStart(toOutcome(from, to, computed, route)) : undefined}
               />
             </>
           )}
           {routes.length > 0 && stage === "opcoes" && (
             <section aria-labelledby={`${ids}-opcoes`} className="flex flex-col gap-1">
-              <h3 id={`${ids}-opcoes`} className="text-sm text-ink-muted">
+              <h3 id={`${ids}-opcoes`} className={sheet ? "sr-only" : "text-sm text-ink-muted"}>
                 {routes.length > 1 ? `${routes.length} opções` : "1 opção"} · toque para ver no mapa
               </h3>
-              <ul className="flex flex-col gap-1">
+              <ul className={sheet ? "flex flex-col gap-1.5" : "flex flex-col gap-1"}>
                 {routes.map((r, i) => {
                   const f = FEASIBILITY[r.viabilidade];
                   const walkMin = (door?.walkIn?.minutos ?? 0) + (door?.walkOut?.minutos ?? 0);
                   const times = doorTimes(r, door?.walkIn, door?.walkOut);
+                  if (sheet) {
+                    const changes = r.legs.slice(1).map((l) => stationBySlug.get(l.estacoes[0])?.nome).filter(Boolean);
+                    const alert = r.legs.map((l) => lineStatus.get(l.linha)).find((s) => s && isAlert(s));
+                    const tail = changes.length ? `${alert ? "troca" : "baldeação"} em ${[...new Set(changes)].join(" e ")}` : "sem baldeação";
+                    return (
+                      <li key={r.id}>
+                        {/* 04.4: cartão de 24 px de raio, fio #EDEDED, 16 de respiro. */}
+                        <button
+                          type="button"
+                          data-route-option
+                          onClick={() => choose(i)}
+                          className="flex w-full flex-col gap-2 bg-surface p-2 text-left active:bg-ink/5"
+                          style={{ borderRadius: 24, border: "1px solid var(--hairline)" }}
+                        >
+                          <span className="flex items-baseline justify-between gap-1">
+                            <span className="text-xl font-semibold">{r.minutos + walkMin} min</span>
+                            {i === 0 && <span className="text-xs font-semibold text-primary">Mais rápida</span>}
+                          </span>
+                          <span className="flex flex-wrap items-center gap-1" aria-label={`Linhas: ${r.legs.map((l) => lineById.get(l.linha)?.nome).join(", ")}`}>
+                            {r.legs.map((l, k) => (
+                              <Fragment key={k}>
+                                {k > 0 && <span className="text-fg-subtle [&_svg]:size-2">{FigmaIcons.chevronRight()}</span>}
+                                <span className="flex items-center gap-1">
+                                  <LineBadge line={l.linha} size="xs" />
+                                  <span aria-hidden className="text-sm">
+                                    {lineColorName(l.linha)}
+                                  </span>
+                                </span>
+                              </Fragment>
+                            ))}
+                          </span>
+                          <span className="flex flex-wrap items-center gap-x-1 text-sm text-fg-subtle">
+                            {alert ? (
+                              <>
+                                <StatusIcon kind="alerta" />
+                                <span className="text-fg-alert">{alert.texto}</span>
+                                <span>
+                                  na Linha {alert.linha} · {tail}
+                                </span>
+                              </>
+                            ) : (
+                              <span>
+                                {times ? `${times.replace(" → ", " – ")} · ` : ""}
+                                {tail}
+                                {walkMin > 0 ? ` · ${walkMin} min a pé` : ""}
+                              </span>
+                            )}
+                          </span>
+                          {f.label && r.viabilidade !== "viavel" && <span className={`text-xs font-semibold ${f.cls}`}>{f.label}</span>}
+                        </button>
+                      </li>
+                    );
+                  }
                   return (
                     <li key={r.id}>
                       <button

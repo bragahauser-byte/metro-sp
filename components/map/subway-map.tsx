@@ -63,14 +63,18 @@ function framePadding() {
   const w = window.innerWidth;
   if (w >= 1100) return { top: 40, left: 400, right: 90, bottom: 50 };
   if (w >= 768) return { top: 450, left: 30, right: 90, bottom: 50 };
-  // Celular: desconta tudo o que cobre a base do mapa (folha e, acima dela, o Esquemático | Geográfico).
+  // Celular: o alto é o que a barra de cima ocupa de fato (campo + chip, ou só o fechar na rota).
+  const bar = document.getElementById("barra-do-mapa")?.getBoundingClientRect().bottom ?? 0;
+  const head = bar > 0 && bar < window.innerHeight * 0.4 ? Math.round(bar + 24) : 130;
+  // Embaixo: tudo o que cobre a base do mapa (folha e, acima dela, o Esquemático | Geográfico).
+  // O modo que fica na barra de cima (na rota) não conta.
   const covers = ["folha-do-mapa", "troca-de-modo"]
     .map((id) => document.getElementById(id)?.getBoundingClientRect().top)
-    .filter((t): t is number => typeof t === "number" && t > 0);
+    .filter((t): t is number => typeof t === "number" && t > Math.max(bar, 0));
   const top = covers.length ? Math.min(...covers) : window.innerHeight - 60;
   // Sempre sobra uma faixa de mapa (≥ 160 px): no meio de uma animação da folha a medida pode exagerar.
-  const bottom = Math.min(Math.max(150, window.innerHeight - top + 32), window.innerHeight - 130 - 160);
-  return { top: 130, left: 20, right: 20, bottom };
+  const bottom = Math.min(Math.max(150, window.innerHeight - top + 32), window.innerHeight - head - 160);
+  return { top: head, left: 20, right: 20, bottom };
 }
 
 /**

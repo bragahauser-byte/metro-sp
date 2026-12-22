@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dayType, easter, fromLocal, holidayName, serviceTime } from "../lib/time/sao-paulo.ts";
-import { boardingVerdict, transferVerdict } from "../lib/schedule/hours.ts";
+import { boardingVerdict, stationHoursToday, transferVerdict } from "../lib/schedule/hours.ts";
 import { loadSchedule } from "./helpers.ts";
 
 const data = loadSchedule();
@@ -77,4 +77,14 @@ test("Motiva: Linhas 4 e 5 das 4h40 à 0h; Linhas 8 e 9 das 4h à 0h (página of
   assert.notEqual(boardingVerdict(data, "4", "x", at("2026-10-20", "04:20")).status, "aberto");
   assert.equal(boardingVerdict(data, "8", "x", at("2026-10-20", "04:20")).status, "aberto");
   assert.notEqual(boardingVerdict(data, "9", "x", at("2026-10-21", "00:30")).status, "aberto");
+});
+
+test("horário de hoje na estação: só o que a fonte oficial diz", () => {
+  const l1 = stationHoursToday(data, "se", ["1"], "util");
+  assert.ok(l1 && l1.texto.startsWith("4h40"), l1?.texto);
+  // Linha sem horário cadastrado: não supõe nada.
+  assert.equal(stationHoursToday(data, "x", ["linha-inexistente"], "util"), null);
+  // Linhas com horários diferentes aparecem separadas.
+  const mixed = stationHoursToday({ ...data, linhas: { a: { fonte: "f", horarios: { util: [["04:40", "24:00"]] } }, b: { fonte: "f", horarios: { util: [["04:00", "24:00"]] } } } }, "x", ["a", "b"], "util");
+  assert.equal(mixed?.texto, "Linha a: 4h40–0h00 · Linha b: 4h00–0h00");
 });

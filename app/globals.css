@@ -16,6 +16,13 @@
   --color-fg-danger: var(--fg-danger);
   --color-fg-warning: var(--fg-warning);
   --color-fg-success: var(--fg-success);
+  /* Figma (App Metrô SP, 21/12/2026): primária, texto terciário, fio, superfície e alerta. */
+  --color-primary: var(--primary);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-hairline: var(--hairline);
+  --color-chip: var(--chip);
+  --color-alert: var(--alert);
+  --color-fg-alert: var(--fg-alert);
   --font-sans: var(--font-inter), "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -103,5 +110,10 @@ body {
 
 /* Campo cujo anel de foco fica no contêiner (focus-within), como a busca: sem anel duplicado. */
 .field-bare:focus-visible {
+  outline: none;
+}
+
+/* Títulos que só recebem foco por programa (ao abrir um painel): sem anel, o leitor de tela já anuncia. */
+h2[tabindex="-1"]:focus {
   outline: none;
 }

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { LineBadge } from "@/components/ui/line-badge";
-import { Icons } from "@/components/ui/button";
+import { FigmaIcons, Icons } from "@/components/ui/button";
 import { usePrefs } from "@/components/ui/theme-toggle";
 import { lineById, stationBySlug } from "@/components/map/network";
 import { useOps } from "@/components/ops/use-ops";
@@ -114,6 +114,35 @@ function StepItem({ step, last, onFocus, children }: { step: Step; last: boolean
   );
 }
 
+/** Passo no estilo do Figma 04.5: ícone de 32 px, título 16, detalhe 14 cinza, sem fio entre passos. */
+function SheetStep({ step, onFocus, children }: { step: Step; onFocus?: (f: FocusStep) => void; children?: ReactNode }) {
+  return (
+    <li className="flex gap-2">
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        {step.linha ? (
+          <LineBadge line={step.linha} />
+        ) : (
+          <span className="flex size-4 items-center justify-center rounded-full bg-chip text-ink">
+            {step.kind === "walk" || step.kind === "transfer" ? FigmaIcons.walk("size-[18px]") : FigmaIcons.mapPin("size-[18px]")}
+          </span>
+        )}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <button
+          type="button"
+          onClick={() => onFocus?.(step.focus)}
+          className="-mx-0.5 flex flex-col items-start rounded px-0.5 text-left hover:bg-ink/5"
+          aria-label={`${step.titulo}. ${step.detalhe}. Mostrar no mapa.`}
+        >
+          <span className="text-base">{step.titulo}</span>
+          <span className="text-sm text-fg-subtle">{step.detalhe}</span>
+        </button>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 export function RouteSteps({
   route,
   walkIn,
@@ -122,7 +151,12 @@ export function RouteSteps({
   to,
   acessivel,
   onFocusStep,
+  sheet = false,
+  onStart,
 }: {
+  /** Celular (Figma 04.5): "29 min", "Chegada às 09:20", passos com ícones de 32 px e "Iniciar viagem". */
+  sheet?: boolean;
+  onStart?: () => void;
   route: Route;
   walkIn?: Walk | null;
   walkOut?: Walk | null;
@@ -137,6 +171,64 @@ export function RouteSteps({
   const destName = to?.kind === "place" ? to.nome : undefined;
   const walkLegs: WalkLegs = { walkIn, walkOut, destino: destName };
   const times = doorTimes(route, walkIn, walkOut);
+  const arrival = route.chegada ? formatTime(new Date(route.chegada.getTime() + (walkOut?.minutos ?? 0) * 60_000)) : null;
+  const extras = (s: Step) => (
+    <>
+      {s.kind === "ride" && s.linha && <LineSituation linha={s.linha} />}
+      {s.kind === "transfer" && s.linha && <LineSituation linha={s.linha} />}
+      {s.estacoes && s.estacoes.length > 2 && (
+        <details className="text-sm">
+          <summary className="inline-flex min-h-control cursor-pointer items-center text-ink-muted underline">ver as {s.estacoes.length} estações</summary>
+          <ol className="flex flex-col">
+            {s.estacoes.map((slug) => (
+              <li key={slug}>{stationBySlug.get(slug)?.nome}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </>
+  );
+  if (sheet) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-xl font-semibold">{total} min</h2>
+          <p className="text-lg">{arrival ? `Chegada às ${arrival}` : `${transfers(route.baldeacoes)} · estimativa`}</p>
+        </div>
+        {prefs.voz && <RouteSpeech key={route.id} route={route} detalhe={prefs.detalheVoz} walk={walkLegs} />}
+        <ol className="flex flex-col gap-3" aria-label="Passo a passo da viagem">
+          {steps.map((s, i) => (
+            <SheetStep key={i} step={s} onFocus={onFocusStep}>
+              {extras(s)}
+            </SheetStep>
+          ))}
+        </ol>
+        {onStart && (
+          <button
+            type="button"
+            onClick={onStart}
+            className="flex h-[64px] w-full items-center justify-between bg-primary pl-3 pr-2 text-base text-white active:opacity-90"
+            style={{ borderRadius: 24 }}
+          >
+            Iniciar viagem
+            {FigmaIcons.arrowRight()}
+          </button>
+        )}
+        {route.avisos.length > 0 && (
+          <ul className="flex flex-col gap-1" aria-label="Avisos da rota">
+            {route.avisos.map((a) => (
+              <NoticeItem key={a.texto} n={a} />
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-fg-subtle">
+          {times && `${times} · `}Tempo estimado pelo traçado (velocidade média, 30 s por parada, 5 min por baldeação)
+          {walkIn || walkOut ? "; trechos a pé em linha reta × 1,3 a 4,5 km/h" : ""}. Horários conferidos só onde há fonte oficial.
+          Toque num passo para vê-lo no mapa.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
-import { Card } from "@/components/ui/card";
 
 export type Snap = "recolhido" | "meio" | "expandido";
 const ORDER: Snap[] = ["recolhido", "meio", "expandido"];
@@ -25,7 +24,10 @@ export function BottomSheet({
   headingRef,
   onEscape,
   tall = false,
+  mid = "40dvh",
 }: {
+  /** Altura do conteúdo no meio (a estação precisa das ações à vista, como no Figma 04.6). */
+  mid?: string;
   title: string;
   snap: Snap;
   onSnap: (s: Snap) => void;
@@ -74,7 +76,7 @@ export function BottomSheet({
   }
 
   const animated = dragY === null;
-  const maxH = snap === "expandido" ? "calc(100dvh - 88px)" : snap === "meio" ? "48dvh" : undefined;
+  const maxH = snap === "expandido" ? "calc(100dvh - 88px)" : snap === "meio" ? mid : undefined;
 
   return (
     <section
@@ -88,10 +90,13 @@ export function BottomSheet({
         }
       }}
     >
-      <Card
-        className={`anim-sheet mx-1 flex min-h-0 flex-col ${animated ? "sheet-snap" : ""}`}
+      {/* Figma 04.4–04.6: folha branca de ponta a ponta, cantos de 32 px em cima, fio #EDEDED. */}
+      <div
+        className={`anim-sheet flex min-h-0 flex-col bg-surface ${animated ? "sheet-snap" : ""}`}
         style={{
-          borderRadius: "var(--radius-sheet) var(--radius-sheet) var(--radius-card) var(--radius-card)",
+          borderRadius: "32px 32px 0 0",
+          border: "1px solid var(--hairline)",
+          borderBottom: 0,
           transform: `translateY(${dragY ?? 0}px)`,
         }}
       >
@@ -112,24 +117,25 @@ export function BottomSheet({
             aria-expanded={snap !== "recolhido"}
             aria-controls="folha-conteudo"
             onClick={() => onSnap(snap === "expandido" ? "recolhido" : ORDER[idx + 1])}
-            className="flex h-3 w-full items-center justify-center"
+            className="flex h-3 w-full items-start justify-center pt-[9px]"
           >
-            <span aria-hidden className="h-0.5 w-5 rounded-full bg-ink-muted/60" />
+            <span aria-hidden className="h-[4px] w-[36px] rounded-full bg-hairline" />
           </button>
           <h2 id="folha-titulo" ref={headingRef} tabIndex={-1} className="sr-only">
             {title}
           </h2>
-          {peek && <div className="px-2 pb-1.5">{peek}</div>}
+          {peek && <div className="px-2 pb-1">{peek}</div>}
         </div>
         <div
           id="folha-conteudo"
           hidden={snap === "recolhido"}
           className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
-          style={{ maxHeight: maxH, minHeight: tall && snap === "expandido" ? "calc(100dvh - 160px)" : undefined }}
+          // Sem ancoragem de rolagem: ao trocar o conteúdo (estação → rotas → passo a passo) ele começa do topo.
+          style={{ maxHeight: maxH, minHeight: tall && snap === "expandido" ? "calc(100dvh - 160px)" : undefined, overflowAnchor: "none" }}
         >
           {children}
         </div>
-      </Card>
+      </div>
     </section>
   );
 }

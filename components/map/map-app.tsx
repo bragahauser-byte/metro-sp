@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Card } from "@/components/ui/card";
-import { IconButton, Icons } from "@/components/ui/button";
+import { FigmaIcons, IconButton, Icons } from "@/components/ui/button";
 import { LineBadge } from "@/components/ui/line-badge";
 import { BetaTag } from "@/components/ui/site-chrome";
 import { MetroTile } from "@/components/ui/metro-logo";
@@ -28,9 +28,10 @@ import { type LngLat, RAIL_LINES, lineById, lines, stationBySlug } from "./netwo
 import type { WalkEnd } from "./network-renderer";
 import { AlertsView, LineView, LinesGrid, NearView, PlaceView, StationView } from "./panels";
 import { Splash } from "./splash";
+import { AlertChip, FLOAT_STYLE, MenuList, RoundButton, SearchField, StationSheet, ZoomPill } from "./mobile-ui";
 import { type MapMode, SubwayMap, type SubwayMapHandle } from "./subway-map";
 
-type Panel = "home" | "lines" | "line" | "station" | "place" | "near" | "alerts" | "now" | "find" | "search" | "sobre";
+type Panel = "home" | "menu" | "lines" | "line" | "station" | "place" | "near" | "alerts" | "now" | "find" | "search" | "sobre";
 type PlaceSpot = Extract<Spot, { kind: "place" }>;
 
 const DESKTOP = "(min-width: 768px)";
@@ -83,8 +84,8 @@ function ModeSwitch({ mode, onChange }: { mode: MapMode; onChange: (m: MapMode) 
       id="troca-de-modo"
       role="radiogroup"
       aria-label="Tipo de mapa"
-      className="pointer-events-auto grid h-control grid-cols-2 bg-surface p-0.5"
-      style={{ borderRadius: 999, boxShadow: "var(--shadow-card)", border: "1px solid var(--card-border)" }}
+      className="pointer-events-auto grid h-[44px] shrink-0 grid-cols-2 bg-surface p-[4px]"
+      style={{ ...FLOAT_STYLE, borderRadius: 999 }}
     >
       {MODES.map((m) => {
         const on = mode === m.id;
@@ -214,18 +215,15 @@ function Disclaimer({ className = "" }: { className?: string }) {
   );
 }
 
-/** Botão de linhas do celular: a grade de pontos coloridos do Live Subway Map. */
-function LinesButton({ onClick }: { onClick: () => void }) {
-  // Classes escritas por extenso: o Tailwind só gera a cor de linha que aparece no código.
+/** Grade de pontos coloridos (ícone de "Linhas" no menu do celular). */
+function LinesDots() {
   const dots = ["bg-line-1", "bg-line-2", "bg-line-3", "bg-line-4", "bg-line-5", "bg-line-15", "bg-line-17", "bg-line-6", "bg-line-11"];
   return (
-    <IconButton label="Linhas e tipo de mapa" onClick={onClick} className="rounded-full" style={{ borderRadius: 999 }}>
-      <span aria-hidden className="grid grid-cols-3 gap-[3px]">
-        {dots.map((d) => (
-          <span key={d} className={`block size-[5px] rounded-full ${d}`} />
-        ))}
-      </span>
-    </IconButton>
+    <span aria-hidden className="grid grid-cols-3 gap-[3px]">
+      {dots.map((d) => (
+        <span key={d} className={`block size-[5px] rounded-full ${d}`} />
+      ))}
+    </span>
   );
 }
 
@@ -267,6 +265,7 @@ function parseView(v: string | null): { center: LngLat; zoom: number } | null {
 
 const TITLES: Record<Panel, string> = {
   home: "Linhas",
+  menu: "Menu",
   lines: "Linhas",
   now: "Agora",
   find: "Buscar",
@@ -373,6 +372,14 @@ export function MapApp() {
   };
 
   const onReady = useCallback(() => setReady(true), []);
+
+  // Celular: não existe tela "Para onde você vai?". Link antigo com o planejamento vazio abre a busca.
+  useEffect(() => {
+    // Só na abertura e ao trocar de layout (o layout só é conhecido no navegador).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!isDesktop && panel === "search" && !outcome?.to) setPanel("find");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDesktop]);
 
   // Abertura: pede a localização assim que o mapa aparece, com um aviso curto antes do pedido do
   // navegador. Já permitida: vai direto. Já negada: não insiste (o navegador não perguntaria).
@@ -499,6 +506,11 @@ export function MapApp() {
       h.focus({ preventScroll: true });
     }
   }, [panel, snap]);
+
+  // Celular: painel novo começa do topo da folha.
+  useEffect(() => {
+    document.getElementById("folha-conteudo")?.scrollTo(0, 0);
+  }, [panel]);
 
   // Rota vinda do endereço: enquadra o caminho quando o mapa estiver pronto.
   useEffect(() => {
@@ -699,11 +711,58 @@ export function MapApp() {
         </div>
       )}
       {panel === "now" && <NowView onBack={closeAll} />}
-      {panel === "find" && <FindView near={findNear} bias={bias} rankRef={here} nearIsUser={nearIsUser} onPick={pickFind} onClose={closeAll} />}
+      {panel === "menu" && (
+        <MenuList
+          brand={
+            <p className="inline-flex items-center gap-1" aria-label="Metrô, versão beta">
+              <MetroTile className="size-5" title="Metrô" />
+              <span aria-hidden className="text-lg font-bold">
+                Metrô
+              </span>
+              <BetaTag />
+            </p>
+          }
+          items={[
+            { label: "Linhas", detail: "Todas as linhas e trens no mapa", icon: <LinesDots />, onClick: () => open("lines") },
+            {
+              label: "Situação e avisos",
+              detail: alertCount ? `${alertCount} ${alertCount === 1 ? "aviso" : "avisos"}` : "Situação agora e comunicados",
+              icon: <span className="inline-flex size-[20px] items-center justify-center rounded-full bg-line-4 text-sm font-bold text-[#111]">!</span>,
+              onClick: () => open("alerts"),
+            },
+            {
+              label: "Ajustes",
+              detail: "Tema, texto, contraste, movimento e voz",
+              icon: Icons.settings,
+              render: (row) => (
+                <ThemeToggle
+                  onAbout={() => open("sobre")}
+                  trigger={({ label, open: openSettings }) => (
+                    <button type="button" aria-label={label} aria-haspopup="dialog" className="block w-full active:bg-ink/5" onClick={openSettings}>
+                      {row}
+                    </button>
+                  )}
+                />
+              ),
+            },
+            { label: "Sobre e fontes", detail: "Projeto conceitual, dados e créditos", icon: FigmaIcons.mapPin("size-icon-sm"), onClick: () => open("sobre") },
+          ]}
+        />
+      )}
+      {panel === "find" && isDesktop && <FindView near={findNear} bias={bias} rankRef={here} nearIsUser={nearIsUser} onPick={pickFind} onClose={closeAll} />}
       {panel === "line" && selectedLine && (
         <LineView id={selectedLine} selectedStation={selectedStation} onBack={closeAll} onPickStation={(s) => pickStation(s)} />
       )}
-      {panel === "station" && selectedStation && (
+      {panel === "station" && selectedStation && !isDesktop && (
+        <StationSheet
+          slug={selectedStation}
+          walk={walkTo}
+          onPickLine={pickLine}
+          onPickStation={(s) => pickStation(s)}
+          onRoute={() => routeTo({ kind: "station", slug: selectedStation })}
+        />
+      )}
+      {panel === "station" && selectedStation && isDesktop && (
         <StationView
           slug={selectedStation}
           walk={walkTo}
@@ -745,6 +804,19 @@ export function MapApp() {
             setTimeout(() => focusOutcome(o), 320);
           }}
           autoFocus={!outcome?.from || !outcome?.to}
+          sheet={!isDesktop}
+          onStart={(o) => {
+            // "Iniciar viagem": a folha desce e o mapa mostra o embarque (com você, se o GPS estiver ligado).
+            setSnap("recolhido");
+            const first = o.route?.legs[0]?.estacoes[0] ?? o.board;
+            setTimeout(() => {
+              if (!first) return focusOutcome(o);
+              const st = stationBySlug.get(first)!;
+              if (here && mode === "real") mapRef.current?.focusPoints([here, st.geo]);
+              else mapRef.current?.focusStation(first);
+            }, 320);
+            setAnnouncement(`Viagem iniciada. Embarque em ${first ? stationBySlug.get(first)?.nome : "sua estação"}.`);
+          }}
           onBack={closeAll}
           onResult={(o) => {
             setOutcome(o);
@@ -769,40 +841,38 @@ export function MapApp() {
   );
 
   // Celular: com o painel fechado não há folha — só os botões sobre o mapa, como no Live Subway Map.
-  const sheetOpen = panel !== "home";
-  const switchOverSheet = snap !== "expandido" && (panel === "station" || panel === "line" || panel === "place" || (panel === "search" && Boolean(outcome?.route)));
+  const sheetOpen = panel !== "home" && panel !== "find";
+  const switchOverSheet = snap !== "expandido" && (panel === "station" || panel === "line" || panel === "place");
   const summary = panel === "search" ? (outcome?.summary ?? null) : null;
   const peek =
     snap === "recolhido" && summary ? (
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => setSnap("meio")}
+          onClick={() => {
+            setSnap("meio");
+            // A folha sobe: enquadra a rota de novo no espaço que sobra.
+            if (outcome) setTimeout(() => focusOutcome(outcome), 320);
+          }}
           className="flex min-h-control min-w-0 flex-1 flex-col items-start text-left"
           aria-label={`Rota de ${summary.minutos} minutos. Ver passo a passo`}
         >
-          <span className="text-lg font-bold">
+          <span className="text-xl font-semibold">
             {summary.aPe ? `A pé · ${summary.minutos} min` : `${summary.minutos} min`}
-            {summary.horario && <span className="ml-1 text-sm font-normal text-ink-muted">{summary.horario}</span>}
+            {summary.horario && <span className="ml-1 text-sm font-normal text-fg-subtle">{summary.horario}</span>}
           </span>
-          <span className="flex items-center gap-0.5 text-sm font-semibold text-fg-link">
+          <span className="flex items-center gap-0.5 text-sm font-semibold text-primary">
             {summary.linhas.map((l, i) => (
-              <LineBadge key={i} line={l} size="sm" />
+              <LineBadge key={i} line={l} size="xs" />
             ))}
             <span className={summary.linhas.length ? "ml-0.5" : ""}>Ver passo a passo</span>
           </span>
         </button>
-        <IconButton variant="plain" label="Fechar rota" onClick={closeAll}>
-          {Icons.close}
-        </IconButton>
       </div>
     ) : snap === "recolhido" ? (
-      <div className="flex items-center justify-between">
-        <p className="text-base font-bold">{TITLES[panel]}</p>
-        <IconButton variant="plain" label="Fechar painel" onClick={closeAll}>
-          {Icons.close}
-        </IconButton>
-      </div>
+      <button type="button" onClick={() => setSnap("meio")} className="flex min-h-control w-full items-center text-left text-lg font-semibold">
+        {panel === "station" && selectedStation ? stationBySlug.get(selectedStation)?.nome : panel === "place" && place ? place.nome : TITLES[panel]}
+      </button>
     ) : null;
 
   return (
@@ -828,33 +898,33 @@ export function MapApp() {
           </Card>
         </aside>
       ) : (
-        /* Celular: símbolo (abre os ajustes) e nome no alto, à esquerda. */
-        <div className="pointer-events-none absolute inset-x-1 top-1 z-10 flex flex-col items-start gap-1">
-          <div className="flex items-center gap-1">
-            <ThemeToggle
-              onAbout={() => open("sobre")}
-              trigger={({ label, open: openSettings }) => (
-                <button
-                  type="button"
-                  aria-label={label}
-                  title={label}
-                  aria-haspopup="dialog"
-                  onClick={openSettings}
-                  className="pointer-events-auto flex size-control items-center justify-center active:scale-95"
-                  style={{ boxShadow: "var(--shadow-card)" }}
-                >
-                  <MetroTile className="size-control" title="Metrô" />
-                </button>
-              )}
-            />
-            <p className="flex items-center gap-1 map-halo" aria-label="Metrô, versão beta">
-              <span aria-hidden className="text-base font-bold">
-                Metrô
-              </span>
-              <BetaTag />
-            </p>
-          </div>
-          <StaticBadge className="pointer-events-auto" />
+        /*
+         * Celular (Figma 04.1/04.2/04.6): campo "Buscar estação" (52 px) e círculo de 44 px no alto.
+         * Sem painel o círculo abre o menu (marca, linhas, avisos, ajustes, sobre); com painel, fecha.
+         * Na rota (04.4/04.5) só o fechar. Abaixo, o chip de situação quando há alteração publicada.
+         */
+        <div className="pointer-events-none absolute inset-x-0 z-20 px-2" style={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}>
+          {panel === "find" ? (
+            <FindView floating near={findNear} bias={bias} rankRef={here} nearIsUser={nearIsUser} onPick={pickFind} onClose={closeAll} />
+          ) : (
+            <div id="barra-do-mapa" className="flex flex-col items-start gap-1.5">
+              <div className="flex w-full items-center justify-between gap-1.5">
+                {/* Na rota (04.4/04.5) o alto só tem o fechar: o modo fica ali, sem cobrir a rota nem a folha. */}
+                {panel === "search" ? <ModeSwitch mode={mode} onChange={setMode} /> : <SearchField onClick={openSearch} buttonRef={searchBtn} />}
+                {panel === "home" ? (
+                  <RoundButton label="Menu: linhas, avisos, ajustes e sobre" onClick={() => open("menu")}>
+                    {FigmaIcons.menu("size-icon-sm")}
+                  </RoundButton>
+                ) : (
+                  <RoundButton label={`Fechar ${TITLES[panel].toLowerCase()}`} onClick={closeAll}>
+                    {FigmaIcons.x("size-icon-sm")}
+                  </RoundButton>
+                )}
+              </div>
+              {panel === "home" && <AlertChip onClick={() => open("alerts")} />}
+              <StaticBadge className="pointer-events-auto" />
+            </div>
+          )}
         </div>
       )}
 
@@ -885,37 +955,27 @@ export function MapApp() {
           </div>
         ) : sheetOpen ? (
           <>
-            {/* Com estação, lugar ou rota abertos (folha baixa), o modo continua à mão e nada se perde. */}
+            {/* Com estação, lugar ou rota abertos (folha baixa), o modo continua à mão, sem cobrir a folha. */}
             {switchOverSheet && (
-              <div className="flex justify-center px-1">
+              <div className="flex px-2">
                 <ModeSwitch mode={mode} onChange={setMode} />
               </div>
             )}
-            <BottomSheet title={TITLES[panel]} snap={snap} onSnap={setSnap} peek={peek} onEscape={back} tall={panel === "find"}>
+            <BottomSheet title={TITLES[panel]} snap={snap} onSnap={setSnap} peek={peek} onEscape={back} mid={panel === "station" ? "min(58dvh, 470px)" : "40dvh"}>
               <div ref={contentRef}>{content}</div>
             </BottomSheet>
           </>
         ) : (
           <>
-            {/* Coluna da direita: Rotas (rotulado), busca e localização. */}
-            <div className="pointer-events-auto flex flex-col items-end gap-1 self-end px-1">
-              <RoutesButton onClick={openRoutes} />
-              <IconButton ref={searchBtn} label="Buscar estação ou lugar" onClick={openSearch} style={{ borderRadius: 999 }}>
-                {Icons.search}
-              </IconButton>
-              <IconButton label="Estação mais perto de mim" onClick={locate} style={{ borderRadius: 999 }}>
-                <LocateIcon />
-              </IconButton>
-            </div>
-            {/* Linha de baixo: linhas · Esquemático | Geográfico · situação e avisos. */}
-            <div className="flex items-center justify-between gap-1 px-1">
-              <span className="pointer-events-auto shrink-0">
-                <LinesButton onClick={() => open("lines")} />
-              </span>
-              <ModeSwitch mode={mode} onChange={setMode} />
-              <span className="pointer-events-auto shrink-0">
-                <AlertButton count={alertCount} onClick={() => open("alerts")} round />
-              </span>
+            {/* 04.1: zoom (44 × 88) e localização (44) à direita; Esquemático | Geográfico na mesma linha da localização. */}
+            <div className="flex flex-col items-end gap-1 px-2 pb-1">
+              <ZoomPill onZoom={(d) => mapRef.current?.zoomBy(d)} />
+              <div className="flex w-full items-center justify-between gap-1.5">
+                <ModeSwitch mode={mode} onChange={setMode} />
+                <RoundButton label="Estação mais perto de mim" onClick={locate}>
+                  {FigmaIcons.locate("size-icon-sm")}
+                </RoundButton>
+              </div>
             </div>
           </>
         )}

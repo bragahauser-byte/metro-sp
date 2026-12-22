@@ -1,6 +1,8 @@
 import { getLine } from "./lines";
 
 const SIZES = {
+  /** 22 px, como nas listas do Figma (número em 12 px). */
+  xs: "size-[22px]",
   sm: "size-2.5",
   md: "size-4",
   lg: "size-7",
@@ -31,7 +33,7 @@ export function LineBadge({ line, size = "md" }: Props) {
         textAnchor="middle"
         fill={tinta}
         fontWeight="700"
-        fontSize={id.length > 1 ? 14 : 17}
+        fontSize={size === "xs" ? 17.5 : id.length > 1 ? 14 : 17}
         style={{ fontFamily: "var(--font-sans)", fontVariantNumeric: "tabular-nums" }}
       >
         {id}

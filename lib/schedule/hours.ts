@@ -131,3 +131,37 @@ export function lineHoursSummary(data: ScheduleData, linha: string): { texto: st
   }
   return { texto: parts.join(" · "), fonte: data.fontes[h.fonte], observacao: h.observacao };
 }
+
+/**
+ * Horário de hoje numa estação (painel da estação no celular), só com o que a fonte oficial diz.
+ * Linhas sem horário verificado ficam de fora; nenhuma linha verificada → null ("não verificado").
+ * Mesmo horário em todas as linhas → "4h40–0h"; diferentes → "Linha 1: 4h40–0h · Linha 10: 4h–0h".
+ */
+export function stationHoursToday(
+  data: ScheduleData,
+  estacao: string,
+  linhas: string[],
+  tipo: DayType,
+  lineName: (id: string) => string = (id) => `Linha ${id}`,
+): { texto: string; fechada: boolean } | null {
+  const parts: { linha: string; texto: string }[] = [];
+  for (const l of linhas) {
+    const h = data.linhas[l];
+    const w = h?.horarios[tipo];
+    if (!h || w == null) continue;
+    if (w.length === 0) {
+      parts.push({ linha: l, texto: "fechada" });
+      continue;
+    }
+    const close = h.fechamentoPorEstacao?.[estacao];
+    const adj: Windows = close ? w.map(([a, b], i) => (i === w.length - 1 ? [a, close] : [a, b])) : w;
+    parts.push({ linha: l, texto: describe(adj) });
+  }
+  if (!parts.length) return null;
+  const same = parts.every((p) => p.texto === parts[0].texto);
+  const fechada = parts.every((p) => p.texto === "fechada");
+  return {
+    texto: same ? parts[0].texto : parts.map((p) => `${lineName(p.linha)}: ${p.texto}`).join(" · "),
+    fechada,
+  };
+}

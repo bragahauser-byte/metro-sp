@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { IconButton, Icons, Spinner } from "@/components/ui/button";
+import { FigmaIcons, IconButton, Icons, Spinner } from "@/components/ui/button";
 import { LineBadge } from "@/components/ui/line-badge";
 import { stationBySlug } from "@/components/map/network";
 import { NEARBY, type NearbyKind, type Place } from "@/lib/geo/photon";
@@ -23,6 +23,9 @@ import {
   usePlaceSearch,
 } from "./place-search";
 import { clearRecents, readRecents } from "./recents";
+import { useFavorites } from "./favorites";
+import { FloatResults, FloatRow, LeadIcon, LeadStation } from "./float-results";
+import { FLOAT_STYLE, RoundButton, linesLabel } from "@/components/map/mobile-ui";
 
 const toSpot = (o: Option): Spot | null =>
   o.type === "station"
@@ -102,7 +105,10 @@ export function FindView({
   nearIsUser = false,
   onPick,
   onClose,
+  floating = false,
 }: {
+  /** Celular (Figma 04.2): campo no alto do mapa e cartão de resultados logo abaixo, sem folha. */
+  floating?: boolean;
   /** Centro do mapa (no modo real), para "Buscar por perto". */
   near: LngLat | null;
   /** Viés enviado ao servidor na busca por texto (só sem GPS). */
@@ -135,6 +141,7 @@ export function FindView({
   };
   const typed = q.trim().length > 0;
   const options = typed ? optionsOf(state, false) : [];
+  const favorites = useFavorites();
 
   useEffect(() => {
     input.current?.focus({ preventScroll: true });
@@ -182,6 +189,204 @@ export function FindView({
       setQ("");
       setCat(null);
     }
+  }
+
+  if (floating) {
+    const h3 = "pt-1 text-xs font-semibold text-fg-subtle";
+    const card = typed || cat || recents.length > 0 || favorites.length > 0 || near;
+    return (
+      <div className="pointer-events-auto flex items-start gap-1.5">
+        <h2 className="sr-only">Buscar</h2>
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          {/* Campo (04.2): 52 px, raio 20, fio #EDEDED e sombra do cartão; o "x" de dentro limpa. */}
+          <div
+            className="flex h-[52px] items-center gap-1.5 bg-surface pl-2 pr-1 focus-within:outline-2 focus-within:outline-(--focus)"
+            style={{ ...FLOAT_STYLE, borderRadius: 20 }}
+          >
+            <span aria-hidden className="text-ink">
+              {FigmaIcons.search("size-icon-sm")}
+            </span>
+            <label htmlFor={`${id}-q`} className="sr-only">
+              Buscar estação, endereço ou lugar
+            </label>
+            <input
+              ref={input}
+              id={`${id}-q`}
+              type="search"
+              role="combobox"
+              aria-expanded={typed && options.length > 0}
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={typed && options[active] ? `${listId}-${active}` : undefined}
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+                setCat(null);
+              }}
+              onKeyDown={onKeyDown}
+              placeholder="Buscar estação"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              className="field-bare h-full w-full min-w-0 flex-1 bg-transparent text-base text-ink caret-primary placeholder:text-fg-subtle [&::-webkit-search-cancel-button]:hidden"
+            />
+            {q && (
+              <button
+                type="button"
+                aria-label="Limpar busca"
+                onClick={() => {
+                  setQ("");
+                  setCat(null);
+                  input.current?.focus();
+                }}
+                className="flex size-[40px] shrink-0 items-center justify-center text-fg-subtle"
+              >
+                {FigmaIcons.x("size-icon-sm")}
+              </button>
+            )}
+          </div>
+          {card && (
+            <div
+              className="max-h-[calc(100dvh-260px)] overflow-y-auto overscroll-contain bg-surface px-2 py-1"
+              style={{ ...FLOAT_STYLE, borderRadius: 24 }}
+            >
+              {typed ? (
+                <FloatResults listId={listId} state={state} options={options} active={active} onPick={pick} onHover={setActive} />
+              ) : cat ? (
+                <section aria-labelledby={`${id}-cat`} className="flex flex-col">
+                  <div className="flex items-center justify-between">
+                    <h3 id={`${id}-cat`} className={h3}>
+                      {NEARBY[cat.kind].nome} · perto do centro do mapa (2 km)
+                    </h3>
+                    <button type="button" onClick={() => setCat(null)} className="min-h-control text-sm font-semibold text-fg-link">
+                      Voltar
+                    </button>
+                  </div>
+                  {cat.status === "loading" && (
+                    <p className="flex items-center gap-1 py-1 text-sm text-fg-subtle">
+                      <Spinner /> Buscando…
+                    </p>
+                  )}
+                  {cat.status === "error" && <p className="py-1 text-sm text-fg-warning">A busca de lugares está indisponível agora.</p>}
+                  {cat.status === "ok" && cat.places.length === 0 && <p className="py-1 text-sm text-fg-subtle">Nada encontrado aqui no OpenStreetMap.</p>}
+                  {cat.status === "ok" && cat.places.length > 0 && (
+                    <>
+                      <ul className="flex flex-col" aria-label={NEARBY[cat.kind].nome}>
+                        {cat.places.map((p) => (
+                          <FloatRow
+                            key={p.id}
+                            lead={<LeadIcon>{FigmaIcons.mapPin("size-icon-sm")}</LeadIcon>}
+                            title={p.nome}
+                            detail={p.detalhe}
+                            onClick={() => pick({ type: "place", place: p })}
+                          />
+                        ))}
+                      </ul>
+                      <p className="pt-0.5 text-xs text-fg-subtle">
+                        Photon ·{" "}
+                        <a className="underline" href="https://www.openstreetmap.org/copyright">
+                          © OpenStreetMap contributors
+                        </a>
+                      </p>
+                    </>
+                  )}
+                </section>
+              ) : (
+                <>
+                  {favorites.length > 0 && (
+                    <section aria-labelledby={`${id}-fav`}>
+                      <h3 id={`${id}-fav`} className={h3}>
+                        Favoritas
+                      </h3>
+                      <ul className="flex flex-col">
+                        {favorites.filter((s) => stationBySlug.has(s)).map((s) => (
+                          <FloatRow
+                            key={s}
+                            lead={<LeadStation slug={s} />}
+                            title={stationBySlug.get(s)!.nome}
+                            detail={linesLabel(stationBySlug.get(s)!.linhas)}
+                            onClick={() => onPick({ kind: "station", slug: s })}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {recents.length > 0 && (
+                    <section aria-labelledby={`${id}-rec`}>
+                      <div className="flex items-center justify-between">
+                        <h3 id={`${id}-rec`} className={h3}>
+                          Recentes
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearRecents();
+                            setRecents([]);
+                          }}
+                          className="min-h-control text-sm font-semibold text-fg-link"
+                        >
+                          Limpar
+                        </button>
+                      </div>
+                      <ul className="flex flex-col">
+                        {recents.map((s) => (
+                          <FloatRow
+                            key={s.kind === "station" ? s.slug : `${s.lngLat.join(",")}${s.nome}`}
+                            lead={s.kind === "station" ? <LeadStation slug={s.slug} /> : <LeadIcon>{FigmaIcons.mapPin("size-icon-sm")}</LeadIcon>}
+                            title={spotName(s)}
+                            detail={
+                              s.kind === "station"
+                                ? linesLabel(stationBySlug.get(s.slug)?.linhas ?? [])
+                                : s.detalhe.split(",").slice(-2).join(",").trim() || undefined
+                            }
+                            onClick={() => onPick(s)}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {near && (
+                    <section aria-labelledby={`${id}-perto`}>
+                      <h3 id={`${id}-perto`} className={h3}>
+                        Buscar por perto
+                      </h3>
+                      <ul className="flex flex-col">
+                        {(Object.keys(NEARBY) as NearbyKind[]).map((k) => (
+                          <FloatRow key={k} lead={<LeadIcon>{NEARBY[k].icone}</LeadIcon>} title={NEARBY[k].nome} onClick={() => openCategory(k)} />
+                        ))}
+                      </ul>
+                      {confirm && (
+                        <div className="flex flex-col gap-1 pb-1 text-sm" role="status">
+                          <p>
+                            O mapa está centrado em você. Para buscar {NEARBY[confirm].nome.toLowerCase()} por perto, o centro do mapa
+                            (arredondado a ~1 km) vai ao serviço de busca. Sua localização exata não sai do aparelho.
+                          </p>
+                          <div className="flex gap-1">
+                            <button type="button" onClick={() => openCategory(confirm)} className="min-h-control font-semibold text-fg-link">
+                              Buscar mesmo assim
+                            </button>
+                            <button type="button" onClick={() => setConfirm(null)} className="min-h-control px-1 text-fg-subtle">
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        {/* Fechar (04.2): círculo de 44 px, centrado na altura do campo. */}
+        <span className="mt-[4px]">
+          <RoundButton label="Fechar busca" onClick={onClose}>
+            {FigmaIcons.x("size-icon-sm")}
+          </RoundButton>
+        </span>
+      </div>
+    );
   }
 
   return (
