@@ -268,12 +268,15 @@ export function RouteSteps({
         </ul>
       )}
       {acessivel && (
-        <p className="text-sm">
-          {route.acessibilidadeNaoConfirmada.length === 0
-            ? "♿ Embarque, baldeações e desembarque em estações marcadas como acessíveis no OpenStreetMap."
-            : `♿ Sem acessibilidade confirmada no OpenStreetMap: ${route.acessibilidadeNaoConfirmada
-                .map((s) => stationBySlug.get(s)?.nome)
-                .join(", ")}. Confirme com a operadora.`}
+        <p className="flex items-start gap-1.5 text-sm">
+          {FigmaIcons.accessibility("mt-[2px] size-[16px] shrink-0")}
+          <span>
+            {route.acessibilidadeNaoConfirmada.length === 0
+              ? "Embarque, baldeações e desembarque em estações marcadas como acessíveis no OpenStreetMap."
+              : `Sem acessibilidade confirmada no OpenStreetMap: ${route.acessibilidadeNaoConfirmada
+                  .map((s) => stationBySlug.get(s)?.nome)
+                  .join(", ")}. Confirme com a operadora.`}
+          </span>
         </p>
       )}
       <p className="text-xs text-ink-muted">

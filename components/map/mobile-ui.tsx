@@ -257,7 +257,7 @@ export function StationSheet({
             )}
           </InfoRow>
         )}
-        <InfoRow icon={FigmaIcons.elevator("size-icon-sm")}>
+        <InfoRow icon={FigmaIcons.accessibility("size-icon-sm")}>
           {st.acessivel === "sim"
             ? "Acessível, segundo o OpenStreetMap"
             : st.acessivel === "limitado"

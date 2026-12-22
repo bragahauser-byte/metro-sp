@@ -2,7 +2,7 @@
 
 import { LineBadge } from "@/components/ui/line-badge";
 import { StatusChip } from "@/components/ui/status-chip";
-import { IconButton, Icons, Spinner } from "@/components/ui/button";
+import { FigmaIcons, IconButton, Icons, Spinner } from "@/components/ui/button";
 import { StationCombobox } from "@/components/route/station-combobox";
 import { useOps } from "@/components/ops/use-ops";
 import { FULL_SITE_URL } from "@/lib/env";
@@ -211,12 +211,15 @@ export function StationView({
           <StatusChip key={s} status={s} />
         ))}
       </div>
-      <p className="text-xs text-ink-muted">
-        {st.acessivel === "sim"
-          ? "♿ Acessível, segundo o OpenStreetMap."
-          : st.acessivel === "limitado"
-            ? "♿ Acessibilidade parcial, segundo o OpenStreetMap."
-            : "Acessibilidade: sem informação confirmada."}
+      <p className="flex items-start gap-1 text-xs text-ink-muted">
+        {(st.acessivel === "sim" || st.acessivel === "limitado") && FigmaIcons.accessibility("size-[16px] shrink-0")}
+        <span>
+          {st.acessivel === "sim"
+            ? "Acessível, segundo o OpenStreetMap."
+            : st.acessivel === "limitado"
+              ? "Acessibilidade parcial, segundo o OpenStreetMap."
+              : "Acessibilidade: sem informação confirmada."}
+        </span>
       </p>
       {walk && (
         <p className="text-base">

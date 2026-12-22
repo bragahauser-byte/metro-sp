@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { ACCESSIBILITY_PATHS } from "./figma-paths";
 
 // Botões. Toda área clicável tem no mínimo 48 × 48 px (token --spacing-control); o ícone de 24 px
 // fica centralizado dentro dela. Estados: hover, foco visível (global), pressionado, desativado e
@@ -140,6 +141,8 @@ export const FigmaIcons = {
       d={["M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z", "M12 6V12L16 14"]}
     />
   ),
+  /** "Ícone/accessibility" (nó 12:227): o símbolo de acessibilidade do app, no mapa e nos painéis. */
+  accessibility: (c?: string) => <FigmaIcon className={c} d={[...ACCESSIBILITY_PATHS]} />,
   star: (c?: string) => <FigmaIcon className={c} d={["M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"]} />,
 };
 

@@ -8,6 +8,7 @@
 //            par de faixas (ida e volta) com fio branco no meio;
 //   máximo → número da linha ao lado de cada ponto e entradas das estações.
 // O parâmetro `t` interpola real (0) ↔ esquemático (1), estação por estação.
+import { ACCESSIBILITY_PATHS } from "@/components/ui/figma-paths";
 import { type Box, type Pt, intersects, lerp, normal, offsetPolyline, resample, tracePath } from "./geometry";
 import {
   type LngLat,
@@ -518,7 +519,7 @@ export class NetworkRenderer {
     const small = `400 12px ${colors.font}`;
     const showAll = effectiveZ >= 12;
     const showComplement = effectiveZ >= 14;
-    // De perto, os ícones das linhas (e ♿) aparecem sob o nome, como no Live Subway Map.
+    // De perto, os ícones das linhas (e o de acessibilidade) aparecem sob o nome, como no Live Subway Map.
     const showBadges = effectiveZ >= 12.6;
     const badge = Math.round(size * 1.05);
     const lh = size * 1.15;
@@ -621,7 +622,8 @@ export class NetworkRenderer {
         let x = c.align === "left" ? 0 : c.align === "right" ? -iconsW : -iconsW / 2;
         const yy = y + size * 0.45 + badge / 2;
         if (accessible) {
-          drawWheelchair(ctx, x + badge / 2, yy, badge, colors.ink);
+          // o desenho do Figma ocupa ~2/3 da caixa de 24: 1,3× deixa o símbolo do tamanho do ícone da linha
+          drawAccessibility(ctx, x + badge / 2, yy, badge * 1.3, colors.ink, colors.bg);
           x += badge + 3;
         }
         for (const l of icons) {
@@ -666,28 +668,26 @@ function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, d: numbe
   ctx.textBaseline = "alphabetic";
 }
 
-/** Símbolo internacional de acessibilidade, simplificado. */
-function drawWheelchair(ctx: CanvasRenderingContext2D, x: number, y: number, d: number, color: string) {
+/**
+ * "Ícone/accessibility" do Figma (nó 12:227), os mesmos traços do ícone dos painéis. No mapa vai com
+ * um contorno da cor do fundo, como os nomes, e o traço nunca fica abaixo de 1 px.
+ */
+const accessibilityPaths: Path2D[] = [];
+function drawAccessibility(ctx: CanvasRenderingContext2D, x: number, y: number, d: number, color: string, bg: string) {
+  if (!accessibilityPaths.length) accessibilityPaths.push(...ACCESSIBILITY_PATHS.map((p) => new Path2D(p)));
   const s = d / 24;
+  const w = Math.max(1.5, 1 / s);
   ctx.save();
   ctx.translate(x - 12 * s, y - 12 * s);
   ctx.scale(s, s);
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = 2.2;
   ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.arc(12, 4, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(11, 8);
-  ctx.lineTo(11, 14);
-  ctx.lineTo(17, 14);
-  ctx.lineTo(19, 20);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(11, 16, 5.5, Math.PI * 0.75, Math.PI * 2.1);
-  ctx.stroke();
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = bg;
+  ctx.lineWidth = w + 2.5 / s;
+  for (const p of accessibilityPaths) ctx.stroke(p);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = w;
+  for (const p of accessibilityPaths) ctx.stroke(p);
   ctx.restore();
 }
 
