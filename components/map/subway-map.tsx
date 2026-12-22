@@ -73,6 +73,16 @@ function framePadding() {
   return { top: 130, left: 20, right: 20, bottom };
 }
 
+/**
+ * Folga para enquadrar uma rota: a de `framePadding` mais espaço para os rótulos das pontas (o nome
+ * da estação sai ao lado do ponto) e para o traço não encostar na borda. Com só 20 px dos lados,
+ * no esquemático — mais largo que o geográfico — "Tatuapé" e as pontas da linha saíam da tela.
+ */
+function routePadding() {
+  const pad = framePadding();
+  return { top: pad.top + 40, right: pad.right + 44, bottom: pad.bottom + 40, left: pad.left + 44 };
+}
+
 const reducedMotion = prefersReducedMotion;
 
 /** Pontos usados para enquadrar a rede num modo (metrô sempre; trens quando a camada está ligada). */
@@ -275,7 +285,7 @@ export function SubwayMap({
       const destStation = dest ? stationBySlug.get(dest) : null;
       if (route && route.estacoes.size) {
         const pts = [...route.estacoes].map((slug) => stationBySlug.get(slug)).filter(Boolean).map((st) => pick(st!, mode));
-        cam.fit(pts, pad, { duration });
+        cam.fit(pts, routePadding(), { maxZoom: 16, duration });
       } else if (focus) {
         cam.focus(pick(focus, mode), cam.getZoom(), pad, duration);
       } else if (me && destStation && mode === "real" && !was) {
@@ -334,8 +344,7 @@ export function SubwayMap({
     focusPoints(points) {
       const cam = cameraRef.current;
       if (!cam || points.length === 0) return;
-      const pad = framePadding();
-      cam.fit(points, { ...pad, top: pad.top + 40, bottom: pad.bottom + 40 }, { maxZoom: 16, duration: reducedMotion() ? 0 : 900 });
+      cam.fit(points, routePadding(), { maxZoom: 16, duration: reducedMotion() ? 0 : 900 });
     },
     zoomBy(delta) {
       cameraRef.current?.zoomBy(delta, reducedMotion() ? 0 : 250);
