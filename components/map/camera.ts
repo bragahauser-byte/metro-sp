@@ -29,6 +29,8 @@ export interface Camera {
   destroy(): void;
 }
 
+const NO_PADDING = { top: 0, right: 0, bottom: 0, left: 0 };
+
 export const MIN_ZOOM = 8.5;
 export const MAX_ZOOM = 17.5;
 export const BOUNDS: [LngLat, LngLat] = [
@@ -347,11 +349,19 @@ export class MapLibreCamera implements Camera {
       // maxZoom só quando definido: undefined explícito vira NaN dentro do MapLibre.
       opts.maxZoom === undefined ? { padding } : { padding, maxZoom: opts.maxZoom },
     );
-    if (cam) this.map.easeTo({ ...cam, duration: opts.duration });
+    // Sem lugar para o enquadramento pedido (folha alta numa tela baixa): enquadra com metade da folga
+    // em vez de não fazer nada.
+    const half = { top: padding.top / 2, right: padding.right / 2, bottom: padding.bottom / 2, left: padding.left / 2 };
+    const fallback = cam ? null : this.map.cameraForBounds([[minX, minY], [maxX, maxY]], { padding: half, maxZoom: opts.maxZoom ?? MAX_ZOOM });
+    const target = cam ?? fallback;
+    if (target) this.map.easeTo({ ...target, padding: NO_PADDING, duration: opts.duration });
   }
 
   focus(ll: LngLat, zoom: number, padding: Padding, duration: number) {
-    this.map.flyTo({ center: ll, zoom, padding, duration });
+    // Desloca pelo offset, e não pelo padding: no MapLibre o padding de flyTo/easeTo fica gravado no
+    // mapa e soma com o de cameraForBounds — depois de focar uma estação, enquadrar uma rota falhava.
+    const offset: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
+    this.map.flyTo({ center: ll, zoom, offset, padding: NO_PADDING, duration });
   }
 
   zoomBy(delta: number, duration: number) {
