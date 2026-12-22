@@ -108,9 +108,10 @@ export function AlertChip({ onClick }: { onClick: () => void }) {
 
 /** Zoom (04.1): pílula vertical de 44 × 88 px. */
 export function ZoomPill({ onZoom }: { onZoom: (d: number) => void }) {
-  const btn = "flex h-[44px] w-[44px] items-center justify-center text-ink active:bg-ink/5";
+  // 44 × 88 com a borda, como no Figma: os dois botões dividem a altura
+  const btn = "flex w-full min-h-0 flex-1 items-center justify-center text-ink active:bg-ink/5";
   return (
-    <div className="pointer-events-auto flex w-[44px] flex-col overflow-hidden rounded-full bg-surface" style={FLOAT_STYLE} role="group" aria-label="Zoom">
+    <div className="pointer-events-auto flex h-[88px] w-[44px] flex-col overflow-hidden rounded-full bg-surface" style={FLOAT_STYLE} role="group" aria-label="Zoom">
       <button type="button" aria-label="Aproximar" title="Aproximar" className={btn} onClick={() => onZoom(1)}>
         {FigmaIcons.plus("size-icon-sm")}
       </button>

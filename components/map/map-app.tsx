@@ -902,8 +902,9 @@ export function MapApp() {
          * Celular (Figma 04.1/04.2/04.6): campo "Buscar estação" (52 px) e círculo de 44 px no alto.
          * Sem painel o círculo abre o menu (marca, linhas, avisos, ajustes, sobre); com painel, fecha.
          * Na rota (04.4/04.5) só o fechar. Abaixo, o chip de situação quando há alteração publicada.
+         * Margens das telas do Figma (regra da dona do projeto, 22/12/2026): 60 px em cima, 16 nas laterais, 40 embaixo.
          */
-        <div className="pointer-events-none absolute inset-x-0 z-20 px-2" style={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}>
+        <div className="pointer-events-none absolute inset-x-0 z-20 px-2" style={{ top: "max(60px, calc(env(safe-area-inset-top, 0px) + 16px))" }}>
           {panel === "find" ? (
             <FindView floating near={findNear} bias={bias} rankRef={here} nearIsUser={nearIsUser} onPick={pickFind} onClose={closeAll} />
           ) : (
@@ -929,7 +930,7 @@ export function MapApp() {
       )}
 
       {askNotice && (
-        <div className="pointer-events-none absolute inset-x-1 top-[64px] z-20 flex justify-center md:inset-x-auto md:right-2 md:top-2">
+        <div className="pointer-events-none absolute inset-x-1 top-[124px] z-20 flex justify-center md:inset-x-auto md:right-2 md:top-2">
           <LocationNotice geo={geo} onClose={() => setAskNotice(false)} />
         </div>
       )}
@@ -967,8 +968,8 @@ export function MapApp() {
           </>
         ) : (
           <>
-            {/* 04.1: zoom (44 × 88) e localização (44) à direita; Esquemático | Geográfico na mesma linha da localização. */}
-            <div className="flex flex-col items-end gap-1 px-2 pb-1">
+            {/* 04.1: zoom (44 × 88) e localização (44) à direita; Esquemático | Geográfico na mesma linha da localização; 40 px até a base do mapa. */}
+            <div className="flex flex-col items-end gap-1 px-2 pb-5">
               <ZoomPill onZoom={(d) => mapRef.current?.zoomBy(d)} />
               <div className="flex w-full items-center justify-between gap-1.5">
                 <ModeSwitch mode={mode} onChange={setMode} />
