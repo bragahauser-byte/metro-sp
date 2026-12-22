@@ -63,9 +63,14 @@ function framePadding() {
   const w = window.innerWidth;
   if (w >= 1100) return { top: 40, left: 400, right: 90, bottom: 50 };
   if (w >= 768) return { top: 450, left: 30, right: 90, bottom: 50 };
-  // Celular: desconta a folha de baixo (aberta ou fechada) medindo a altura real dela.
-  const sheet = document.getElementById("folha-do-mapa");
-  return { top: 130, left: 20, right: 20, bottom: (sheet?.offsetHeight ?? 60) + 90 };
+  // Celular: desconta tudo o que cobre a base do mapa (folha e, acima dela, o Esquemático | Geográfico).
+  const covers = ["folha-do-mapa", "troca-de-modo"]
+    .map((id) => document.getElementById(id)?.getBoundingClientRect().top)
+    .filter((t): t is number => typeof t === "number" && t > 0);
+  const top = covers.length ? Math.min(...covers) : window.innerHeight - 60;
+  // Sempre sobra uma faixa de mapa (≥ 160 px): no meio de uma animação da folha a medida pode exagerar.
+  const bottom = Math.min(Math.max(150, window.innerHeight - top + 32), window.innerHeight - 130 - 160);
+  return { top: 130, left: 20, right: 20, bottom };
 }
 
 const reducedMotion = prefersReducedMotion;
@@ -251,22 +256,47 @@ export function SubwayMap({
     rendererRef.current?.draw();
   }, [showRail, selectedLine, selectedStation, user, target, route, walk]);
 
-  // Troca de modo: anima t e enquadra a rede no destino ao mesmo tempo.
+  // Troca de modo: anima t e leva a vista junto, sem perder o lugar. Rota aberta: enquadra a rota
+  // no outro desenho. Estação aberta: ela fica no centro. Senão, a estação mais perto do centro da
+  // tela serve de âncora — o mesmo pedaço da rede continua no meio, no mesmo zoom.
   useEffect(() => {
     const to = mode === "esquematico" ? 1 : 0;
     const from = stateRef.current.t;
     if (from === to) return;
     const duration = reducedMotion() ? 0 : 900;
+    const before = cameraRef.current;
+    const was = before ? { center: before.getCenter(), zoom: before.getZoom() } : null;
+    const pick = (st: { geo: LngLat; schem: LngLat }, m: MapMode) => (m === "real" ? st.geo : st.schem);
+    const fromMode: MapMode = mode === "real" ? "esquematico" : "real";
     const frame = (cam: Camera) => {
       const pad = framePadding();
       const focus = stateRef.current.selectedStation ? stationBySlug.get(stateRef.current.selectedStation) : null;
-      const { user: me, target: dest } = stateRef.current;
+      const { user: me, target: dest, route } = stateRef.current;
       const destStation = dest ? stationBySlug.get(dest) : null;
-      if (me && destStation && mode === "real") {
+      if (route && route.estacoes.size) {
+        const pts = [...route.estacoes].map((slug) => stationBySlug.get(slug)).filter(Boolean).map((st) => pick(st!, mode));
+        cam.fit(pts, pad, { duration });
+      } else if (focus) {
+        cam.focus(pick(focus, mode), cam.getZoom(), pad, duration);
+      } else if (me && destStation && mode === "real" && !was) {
         // Veio do GPS: enquadra você e a estação mais próxima.
         cam.fit([me.lngLat, destStation.geo], { ...pad, top: pad.top + 60, bottom: pad.bottom + 60 }, { maxZoom: 16, duration });
-      } else if (focus) {
-        cam.focus(mode === "real" ? focus.geo : focus.schem, cam.getZoom(), pad, duration);
+      } else if (was) {
+        const [cx, cy] = was.center;
+        let anchor = stations[0];
+        let best = Infinity;
+        for (const st of stations) {
+          const [x, y] = pick(st, fromMode);
+          const d = (x - cx) ** 2 + (y - cy) ** 2;
+          if (d < best) {
+            best = d;
+            anchor = st;
+          }
+        }
+        const [ax, ay] = pick(anchor, fromMode);
+        const [bx, by] = pick(anchor, mode);
+        const none = { top: 0, right: 0, bottom: 0, left: 0 };
+        cam.focus([bx + (cx - ax), by + (cy - ay)], was.zoom, none, duration);
       } else {
         cam.fit(framePoints(mode, stateRef.current.showRail), pad, { duration });
       }

@@ -92,6 +92,14 @@ export const Icons = {
       <path d="M15.5 15.5L21 21" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
     </svg>
   ),
+  /** Rotas: ponto de partida e chegada ligados por um caminho (mesma família de traço). */
+  route: (
+    <svg viewBox="0 0 24 24" className="size-icon" aria-hidden>
+      <circle cx="6" cy="18.5" r="2.5" fill="none" stroke="currentColor" strokeWidth="2" />
+      <circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M8.5 18.5h8a3.25 3.25 0 0 0 0-6.5h-9a3.25 3.25 0 0 1 0-6.5h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
   swap: (
     <svg viewBox="0 0 24 24" className="size-icon" aria-hidden>
       <path d="M8 4v15M8 4L4 8M8 4l4 4M16 20V5M16 20l-4-4M16 20l4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

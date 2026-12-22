@@ -6,7 +6,8 @@ import { IconButton, Icons, Spinner } from "@/components/ui/button";
 import { StationCombobox } from "@/components/route/station-combobox";
 import { useOps } from "@/components/ops/use-ops";
 import { FULL_SITE_URL } from "@/lib/env";
-import { type Nearby, formatDistance } from "@/components/geo/nearest";
+import { type Nearby, formatDistance, nearestStations } from "@/components/geo/nearest";
+import type { Spot } from "@/components/search/place-search";
 import { GEO_MESSAGES, type GeoState } from "@/components/geo/use-geolocation";
 import { Switch } from "@/components/ui/switch";
 import { schedule } from "@/components/route/plan";
@@ -174,12 +175,15 @@ export function StationView({
   onBack,
   onPickLine,
   onPickStation,
+  onRoute,
   walk,
 }: {
   slug: string;
   onBack: () => void;
   onPickLine: (id: string) => void;
   onPickStation: (slug: string) => void;
+  /** "Rotas até aqui": abre o planejamento com esta estação como destino. */
+  onRoute?: () => void;
   walk?: Nearby | null;
 }) {
   const st = stationBySlug.get(slug)!;
@@ -219,6 +223,7 @@ export function StationView({
           <strong>{formatDistance(walk.distanciaM)}</strong> de você · cerca de {walk.minutos} min a pé
         </p>
       )}
+      {onRoute && <RouteHereButton onClick={onRoute} />}
       {st.integracoes.length > 0 && (
         <p className="text-base">
           Passagem para{" "}
@@ -246,6 +251,72 @@ export function StationView({
             </li>
           ))}
         </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Ação de planejar a viagem até o item aberto (estação ou lugar). */
+function RouteHereButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex h-control items-center gap-1 self-start bg-ink px-3 text-base font-semibold text-bg active:opacity-75"
+      style={{ borderRadius: "var(--radius-control)" }}
+    >
+      {Icons.route}
+      Rotas até aqui
+    </button>
+  );
+}
+
+/** Lugar escolhido na busca (endereço, ponto de interesse): onde fica e as estações mais perto. */
+export function PlaceView({
+  spot,
+  onBack,
+  onRoute,
+  onPickStation,
+}: {
+  spot: Extract<Spot, { kind: "place" }>;
+  onBack: () => void;
+  onRoute: () => void;
+  onPickStation: (slug: string) => void;
+}) {
+  const near = nearestStations(spot.lngLat, 3);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start gap-1">
+        <BackButton onClick={onBack} />
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold">{spot.nome}</h2>
+          {spot.detalhe && <p className="text-sm text-ink-muted">{spot.detalhe}</p>}
+        </div>
+      </div>
+      <RouteHereButton onClick={onRoute} />
+      <div className="border-t border-rule pt-2">
+        <h3 className="text-xs font-semibold uppercase text-ink-muted">Estações mais perto</h3>
+        <ul className="mt-1 flex flex-col">
+          {near.map((n) => {
+            const st = stationBySlug.get(n.slug)!;
+            return (
+              <li key={n.slug}>
+                <button type="button" className="flex min-h-control w-full items-center gap-1 text-left hover:underline" onClick={() => onPickStation(n.slug)}>
+                  <span className="flex shrink-0 gap-0.5">
+                    {st.linhas.map((l) => (
+                      <LineBadge key={l} line={l} size="sm" />
+                    ))}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-base">{st.nome}</span>
+                  <span className="shrink-0 text-sm text-ink-muted">
+                    {formatDistance(n.distanciaM)} · {n.minutos} min a pé
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-1 text-xs text-ink-muted">Distância em linha reta; o tempo a pé é estimado.</p>
       </div>
     </div>
   );

@@ -26,11 +26,12 @@ import { BottomSheet, type Snap } from "./bottom-sheet";
 import { notices } from "./line-notes";
 import { type LngLat, RAIL_LINES, lineById, lines, stationBySlug } from "./network";
 import type { WalkEnd } from "./network-renderer";
-import { AlertsView, LineView, LinesGrid, NearView, StationView } from "./panels";
+import { AlertsView, LineView, LinesGrid, NearView, PlaceView, StationView } from "./panels";
 import { Splash } from "./splash";
 import { type MapMode, SubwayMap, type SubwayMapHandle } from "./subway-map";
 
-type Panel = "home" | "lines" | "line" | "station" | "near" | "alerts" | "now" | "find" | "search" | "sobre";
+type Panel = "home" | "lines" | "line" | "station" | "place" | "near" | "alerts" | "now" | "find" | "search" | "sobre";
+type PlaceSpot = Extract<Spot, { kind: "place" }>;
 
 const DESKTOP = "(min-width: 768px)";
 function subscribeDesktop(cb: () => void) {
@@ -45,12 +46,15 @@ function useIsDesktop() {
 
 // ---------------------------------------------------------------- peças
 
-/** Modo do mapa. Real (traçado geográfico) vem primeiro e é o padrão. */
+/** Os dois jeitos de ver a rede, sempre nesta ordem e com estes nomes (celular e desktop). */
+const MODES: { id: MapMode; label: string; sub: string }[] = [
+  { id: "esquematico", label: "Esquemático", sub: "diagrama da rede" },
+  { id: "real", label: "Geográfico", sub: "traçado real nas ruas" },
+];
+
+/** Modo do mapa no cartão do desktop e no painel Linhas. Geográfico continua sendo o padrão. */
 function ModeTabs({ mode, onChange }: { mode: MapMode; onChange: (m: MapMode) => void }) {
-  const tabs: { id: MapMode; label: string; sub: string }[] = [
-    { id: "real", label: "Real", sub: "traçado geográfico" },
-    { id: "esquematico", label: "Esquemático", sub: "diagrama 45°/90°" },
-  ];
+  const tabs = MODES;
   return (
     <div className="grid grid-cols-2 border-t border-rule" role="group" aria-label="Tipo de mapa">
       {tabs.map((t) => (
@@ -69,6 +73,67 @@ function ModeTabs({ mode, onChange }: { mode: MapMode; onChange: (m: MapMode) =>
   );
 }
 
+/**
+ * Celular: controle segmentado Esquemático | Geográfico na base da tela. Troca na hora, sem
+ * recarregar, e o mapa mantém o lugar e o zoom (subway-map.tsx). Rádio nativo: setas trocam.
+ */
+function ModeSwitch({ mode, onChange }: { mode: MapMode; onChange: (m: MapMode) => void }) {
+  return (
+    <div
+      id="troca-de-modo"
+      role="radiogroup"
+      aria-label="Tipo de mapa"
+      className="pointer-events-auto grid h-control grid-cols-2 bg-surface p-0.5"
+      style={{ borderRadius: 999, boxShadow: "var(--shadow-card)", border: "1px solid var(--card-border)" }}
+    >
+      {MODES.map((m) => {
+        const on = mode === m.id;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onChange(m.id)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                const next = MODES.find((x) => x.id !== m.id)!;
+                onChange(next.id);
+                (e.currentTarget.parentElement?.querySelector(`[data-modo="${next.id}"]`) as HTMLElement | null)?.focus();
+              }
+            }}
+            data-modo={m.id}
+            className={`flex min-w-0 items-center justify-center whitespace-nowrap px-1.5 text-sm font-semibold transition-colors duration-(--duration-fast) max-[359px]:px-1 max-[359px]:text-xs ${
+              on ? "bg-ink text-bg" : "text-ink-muted hover:text-ink"
+            }`}
+            style={{ borderRadius: 999 }}
+          >
+            {m.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Entrada própria do planejamento de viagem: rotular, não esconder atrás da lupa. */
+function RoutesButton({ onClick, wide = false }: { onClick: () => void; wide?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Rotas: planejar viagem"
+      className={`pointer-events-auto flex h-control shrink-0 items-center gap-1 pl-1.5 pr-2 text-base font-semibold text-ink active:scale-95 ${wide ? "w-full bg-bg" : "bg-surface"}`}
+      style={wide ? { borderRadius: 999 } : { borderRadius: 999, boxShadow: "var(--shadow-card)", border: "1px solid var(--card-border)" }}
+    >
+      {Icons.route}
+      <span>Rotas</span>
+    </button>
+  );
+}
+
 /** Abre a busca (estação, endereço ou lugar). É um botão, como era o "Buscar estação". */
 function SearchButton({ onClick, buttonRef, short = false }: { onClick: () => void; buttonRef?: React.Ref<HTMLButtonElement>; short?: boolean }) {
   return (
@@ -76,12 +141,12 @@ function SearchButton({ onClick, buttonRef, short = false }: { onClick: () => vo
       ref={buttonRef}
       type="button"
       onClick={onClick}
-      aria-label={short ? "Para onde? Buscar estação ou endereço" : undefined}
+      aria-label={short ? "Buscar estação ou lugar" : undefined}
       className={`flex h-control min-w-0 shrink-0 items-center gap-1 bg-bg px-1.5 text-left text-base text-ink-muted hover:text-ink ${short ? "flex-1" : "w-full"}`}
       style={{ borderRadius: 999 }}
     >
       {Icons.search}
-      <span className="truncate">{short ? "Para onde?" : "Buscar estação ou endereço"}</span>
+      <span className="truncate">{short ? "Buscar" : "Buscar estação ou lugar"}</span>
     </button>
   );
 }
@@ -113,7 +178,7 @@ function LocateIcon() {
 
 function AlertButton({ onClick, count, round = false }: { onClick: () => void; count: number; round?: boolean }) {
   return (
-    <IconButton label={`Avisos (${count})`} onClick={onClick} style={round ? { borderRadius: 999 } : undefined}>
+    <IconButton label={`Situação e avisos (${count})`} onClick={onClick} style={round ? { borderRadius: 999 } : undefined}>
       <span aria-hidden className="inline-flex size-3 items-center justify-center rounded-full bg-line-4 text-base font-bold text-[#111]">
         !
       </span>
@@ -207,9 +272,10 @@ const TITLES: Record<Panel, string> = {
   find: "Buscar",
   line: "Linha",
   station: "Estação",
+  place: "Lugar",
   near: "Perto de você",
   alerts: "Avisos",
-  search: "Buscar rota",
+  search: "Rotas",
   sobre: "Sobre",
 };
 
@@ -256,6 +322,7 @@ export function MapApp() {
     return RAIL_LINES.has(initial.selectedLine ?? "") || Boolean(s && s.linhas.every((x) => RAIL_LINES.has(x)));
   });
   const [panel, setPanel] = useState<Panel>(initial.panel);
+  const [place, setPlace] = useState<PlaceSpot | null>(null);
   const [snap, setSnap] = useState<Snap>(initial.snap);
   const [announcement, setAnnouncement] = useState("");
   const [target, setTarget] = useState<string | null>(null);
@@ -495,9 +562,41 @@ export function MapApp() {
     open("find");
   };
 
-  /** Escolha na busca: vira o destino da rota (a origem fica para a pessoa dizer, ou "minha localização"). */
+  /**
+   * Escolha na busca: mostra o que foi achado — a estação (com linhas, situação e "Rotas até aqui")
+   * ou o lugar (com as estações mais perto). Buscar não é planejar: a rota só abre se a pessoa pedir.
+   */
   const pickFind = (s: Spot) => {
     addRecent(s);
+    if (s.kind === "station") {
+      pickStation(s.slug);
+      // Celular: enquadra de novo depois que a folha sobe, para a estação não ficar atrás dela.
+      if (!isDesktop) setTimeout(() => mapRef.current?.focusStation(s.slug), 320);
+      return;
+    }
+    setSelectedLine(null);
+    setSelectedStation(null);
+    setPlace(s);
+    open("place");
+    const st = nearestStations(s.lngLat, 1)[0];
+    if (st) setTarget(st.slug);
+    setAnnouncement(`${s.nome} no mapa, com as estações mais perto.`);
+    // O lugar e a estação mais próxima juntos: dá para ver por onde se chega.
+    const pts: LngLat[] = st ? [s.lngLat, stationBySlug.get(st.slug)!.geo] : [s.lngLat, s.lngLat];
+    if (mode === "real") setTimeout(() => mapRef.current?.focusPoints(pts), isDesktop ? 0 : 320);
+    else if (st) setTimeout(() => mapRef.current?.focusStation(st.slug), isDesktop ? 0 : 320);
+  };
+
+  /** Rotas: abre o planejamento vazio (origem = sua localização, se liberada). */
+  const openRoutes = () => {
+    setSelectedLine(null);
+    setSelectedStation(null);
+    setOutcome(here ? { route: null, from: gpsSpot(here), to: null, board: null, alight: null, walkOnly: false, summary: null } : null);
+    open("search", "expandido");
+  };
+
+  /** "Rotas até aqui": o destino já vem preenchido (a origem fica para a pessoa dizer, ou "minha localização"). */
+  const routeTo = (s: Spot) => {
     // Origem padrão: sua localização (se liberada); senão, a pessoa escolhe pela busca.
     const o: RouteOutcome = here ? initialOutcome(gpsSpot(here), s) : { route: null, from: null, to: s, board: null, alight: null, walkOnly: false, summary: null };
     setOutcome(o);
@@ -605,7 +704,17 @@ export function MapApp() {
         <LineView id={selectedLine} selectedStation={selectedStation} onBack={closeAll} onPickStation={(s) => pickStation(s)} />
       )}
       {panel === "station" && selectedStation && (
-        <StationView slug={selectedStation} walk={walkTo} onBack={back} onPickLine={pickLine} onPickStation={(s) => pickStation(s)} />
+        <StationView
+          slug={selectedStation}
+          walk={walkTo}
+          onBack={back}
+          onPickLine={pickLine}
+          onPickStation={(s) => pickStation(s)}
+          onRoute={() => routeTo({ kind: "station", slug: selectedStation })}
+        />
+      )}
+      {panel === "place" && place && (
+        <PlaceView spot={place} onBack={closeAll} onRoute={() => routeTo(place)} onPickStation={(s) => pickStation(s)} />
       )}
       {panel === "near" && (
         <NearView
@@ -640,7 +749,11 @@ export function MapApp() {
           onResult={(o) => {
             setOutcome(o);
             if (o.route || o.walkOnly) {
-              focusOutcome(o);
+              // Celular: com a rota achada a folha desce até o meio — opções embaixo, rota e modo do mapa em cima.
+              if (!isDesktop && snap === "expandido") {
+                setSnap("meio");
+                setTimeout(() => focusOutcome(o), 320);
+              } else focusOutcome(o);
               setAnnouncement(o.route ? `Rota destacada no mapa: cerca de ${o.route.minutos} minutos na rede.` : "Destino perto: dá para ir a pé.");
             } else if (o.to?.kind === "station" && !o.from) {
               mapRef.current?.focusStation(o.to.slug);
@@ -657,6 +770,7 @@ export function MapApp() {
 
   // Celular: com o painel fechado não há folha — só os botões sobre o mapa, como no Live Subway Map.
   const sheetOpen = panel !== "home";
+  const switchOverSheet = snap !== "expandido" && (panel === "station" || panel === "line" || panel === "place" || (panel === "search" && Boolean(outcome?.route)));
   const summary = panel === "search" ? (outcome?.summary ?? null) : null;
   const peek =
     snap === "recolhido" && summary ? (
@@ -704,6 +818,7 @@ export function MapApp() {
               <>
                 <ModeTabs mode={mode} onChange={setMode} />
                 <SearchButton onClick={openSearch} buttonRef={searchBtn} />
+                <RoutesButton onClick={openRoutes} wide />
               </>
             )}
             <div ref={contentRef} className="-mx-3 min-h-0 overflow-y-auto px-3 pb-0.5">
@@ -769,29 +884,36 @@ export function MapApp() {
             </IconButton>
           </div>
         ) : sheetOpen ? (
-          <BottomSheet title={TITLES[panel]} snap={snap} onSnap={setSnap} peek={peek} onEscape={back} tall={panel === "find"}>
-            <div ref={contentRef}>{content}</div>
-          </BottomSheet>
+          <>
+            {/* Com estação, lugar ou rota abertos (folha baixa), o modo continua à mão e nada se perde. */}
+            {switchOverSheet && (
+              <div className="flex justify-center px-1">
+                <ModeSwitch mode={mode} onChange={setMode} />
+              </div>
+            )}
+            <BottomSheet title={TITLES[panel]} snap={snap} onSnap={setSnap} peek={peek} onEscape={back} tall={panel === "find"}>
+              <div ref={contentRef}>{content}</div>
+            </BottomSheet>
+          </>
         ) : (
           <>
-            {/* Coluna da direita: busca (no lugar do ♿ da referência) e localização. */}
+            {/* Coluna da direita: Rotas (rotulado), busca e localização. */}
             <div className="pointer-events-auto flex flex-col items-end gap-1 self-end px-1">
-              <IconButton ref={searchBtn} label="Buscar estação, endereço ou lugar" onClick={openSearch} style={{ borderRadius: 999 }}>
+              <RoutesButton onClick={openRoutes} />
+              <IconButton ref={searchBtn} label="Buscar estação ou lugar" onClick={openSearch} style={{ borderRadius: 999 }}>
                 {Icons.search}
               </IconButton>
               <IconButton label="Estação mais perto de mim" onClick={locate} style={{ borderRadius: 999 }}>
                 <LocateIcon />
               </IconButton>
             </div>
-            {/* Linha de baixo: linhas · Agora · avisos. */}
-            <div className="relative flex items-center justify-between px-1">
-              <span className="pointer-events-auto">
+            {/* Linha de baixo: linhas · Esquemático | Geográfico · situação e avisos. */}
+            <div className="flex items-center justify-between gap-1 px-1">
+              <span className="pointer-events-auto shrink-0">
                 <LinesButton onClick={() => open("lines")} />
               </span>
-              <span className="absolute left-1/2 -translate-x-1/2">
-                <NowPill alerts={changedLines} onClick={() => open("now")} />
-              </span>
-              <span className="pointer-events-auto">
+              <ModeSwitch mode={mode} onChange={setMode} />
+              <span className="pointer-events-auto shrink-0">
                 <AlertButton count={alertCount} onClick={() => open("alerts")} round />
               </span>
             </div>
@@ -811,7 +933,7 @@ export function MapApp() {
       {/* Alternativa em texto do mapa: o mapa nunca é o único caminho. */}
       <div id="mapa-alternativa" className="sr-only">
         Mapa da rede com {lines.length} linhas de metrô, monotrilho e trem. O mesmo conteúdo está em texto no painel: linhas, estações
-        e rotas. Modo atual: {mode === "real" ? "traçado geográfico" : "esquemático"}.
+        e rotas. Modo atual: {mode === "real" ? "geográfico" : "esquemático"}.
         {selectedLine ? ` Linha destacada: ${lineById.get(selectedLine)?.nome}.` : ""}
         {selectedStation ? ` Estação selecionada: ${stationBySlug.get(selectedStation)?.nome}.` : ""}
       </div>

@@ -369,7 +369,7 @@ export function RoutePlanner({
             {Icons.back}
           </IconButton>
         )}
-        <h2 className="flex-1 text-lg font-bold">{routes.length && !listOpen ? (stage === "detalhe" ? "Sua rota" : "Rotas") : "Buscar rota"}</h2>
+        <h2 className="flex-1 text-lg font-bold">{routes.length && !listOpen && stage === "detalhe" ? "Sua rota" : "Rotas"}</h2>
         <VoiceRouteButton compact onIntent={onVoice} />
       </div>
       {voiceNote && (
@@ -586,7 +586,7 @@ export function RoutePlanner({
                             {r.baldeacoes === 0 ? "direta" : transfers(r.baldeacoes)}
                             {walkMin > 0 ? ` · ${walkMin} min a pé` : ""}
                           </span>
-                          {i === 0 && <span className="text-xs font-semibold text-fg-success">Mais rápida</span>}
+                          {i === 0 && <span className="text-xs font-semibold text-fg-link">Mais rápida</span>}
                           {f.label && r.viabilidade !== "viavel" && <span className={`text-xs font-semibold ${f.cls}`}>{f.label}</span>}
                         </span>
                         <span className="flex shrink-0 flex-col items-end">

@@ -415,7 +415,7 @@ export function FindView({
               </>
             ) : (
               <p className="text-sm text-ink-muted">
-                Mova o mapa para a Grande São Paulo, no modo Real, para buscar
+                Mova o mapa para a Grande São Paulo, no modo Geográfico, para buscar
                 lugares por perto.
               </p>
             )}

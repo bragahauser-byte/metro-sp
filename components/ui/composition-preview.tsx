@@ -48,7 +48,7 @@ export function CompositionPreview() {
           <p className="text-lg font-bold">Mapa da rede</p>
           <div className="mt-1 flex gap-2 border-b border-rule text-xs font-semibold" role="presentation">
             <span className="-mb-px border-b-2 border-ink pb-0.5">Esquemático</span>
-            <span className="pb-0.5 text-ink-muted">Real</span>
+            <span className="pb-0.5 text-ink-muted">Geográfico</span>
           </div>
           <ul className="mt-2 grid grid-cols-4 gap-1">
             {METRO_LINE_IDS.map((id) => (
