@@ -79,19 +79,25 @@ export function IconButton({ label, variant = "floating", className = "", style,
  * Ícone do Figma ("Ícone/*", 24 × 24, traço 1,5, pontas redondas): os mesmos caminhos do arquivo,
  * só com a cor trocada por currentColor. O tamanho vem da classe (24 ou 20 px).
  */
-function FigmaIcon({ d, className = "size-icon" }: { d: string[]; className?: string }) {
+function FigmaIcon({ d, className = "size-icon", weight = 1.5 }: { d: string[]; className?: string; weight?: number }) {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
       {d.map((p) => (
-        <path key={p} d={p} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path key={p} d={p} stroke="currentColor" strokeWidth={weight} strokeLinecap="round" strokeLinejoin="round" />
       ))}
     </svg>
   );
 }
 
+/**
+ * "Ícone/navigation" (Figma 12:172) após o ajuste de 22/12/2026: desenho em 22/24 e traço 1,3 — o triângulo
+ * fechado pesava mais que os outros ícones de 1,5.
+ */
+const NAVIGATION = ["M3.75 11.08L21.17 2.83L12.92 20.25L11.08 12.92L3.75 11.08Z"];
+
 /** Ícones do Figma usados no mapa do celular (mesmos nomes do arquivo). */
 export const FigmaIcons = {
-  navigation: (c?: string) => <FigmaIcon className={c} d={["M3 11L22 2L13 21L11 13L3 11Z"]} />,
+  navigation: (c?: string) => <FigmaIcon className={c} d={NAVIGATION} weight={1.3} />,
   x: (c?: string) => <FigmaIcon className={c} d={["M18 6L6 18", "M6 6L18 18"]} />,
   search: (c?: string) => <FigmaIcon className={c} d={["M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z", "M21.0002 21L16.7002 16.7"]} />,
   menu: (c?: string) => <FigmaIcon className={c} d={["M4 6H20", "M4 12H20", "M4 18H20"]} />,
@@ -179,7 +185,7 @@ export const Icons = {
     </svg>
   ),
   /** Rotas: "Ícone/navigation" do Figma (nó 12:172), traço 1,5 — em todo lugar que leva a rotas. */
-  route: <FigmaIcon d={["M3 11L22 2L13 21L11 13L3 11Z"]} />,
+  route: <FigmaIcon d={NAVIGATION} weight={1.3} />,
   swap: (
     <svg viewBox="0 0 24 24" className="size-icon" aria-hidden>
       <path d="M8 4v15M8 4L4 8M8 4l4 4M16 20V5M16 20l-4-4M16 20l4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
